@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>个人专属英语练习 - Jason</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0d1117; --bg-card: #161b22; --text-main: #c9d1d9;
+            --primary: #58a6ff; --success: #238636; --error: #da3633; --border: #30363d;
+            --sidebar-w: 200px; --text-sub: #8b949e;
+        }
+        body.light-mode {
+            --bg-dark: #f6f8fa; --bg-card: #ffffff; --text-main: #24292f;
+            --primary: #0969da; --border: #d0d7de; --text-sub: #57606a;
+        }
+        body {
+            background: var(--bg-dark); color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+            margin: 0; display: flex; height: 100vh; overflow: hidden; transition: 0.3s;
+        }
+        /* 侧边栏 */
+        .sidebar { width: var(--sidebar-w); background: var(--bg-card); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 0; }
+        .nav-list { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 0 12px; }
+        .nav-item { cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 12px 15px; border-radius: 8px; color: var(--text-sub); transition: 0.2s; font-size: 15px; }
+        .nav-item:hover, .nav-item.active { color: var(--primary); background: rgba(88, 166, 255, 0.1); }
+        .sidebar-footer { padding: 20px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-sub); line-height: 1.6; }
+        
+        .main-content { flex: 1; display: flex; flex-direction: column; position: relative; }
+        .top-bar { height: 65px; padding: 0 30px; display: flex; align-items: center; justify-content: flex-end; background: var(--bg-card); border-bottom: 1px solid var(--border); gap: 15px; }
+        
+        .view-container { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 40px; text-align: center; overflow-y: auto; }
+        .target-text { font-size: 42px; font-weight: 800; margin-bottom: 10px; min-height: 80px; color: var(--text-main); line-height: 1.4; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+        .sub-text { font-size: 22px; color: var(--text-sub); margin-bottom: 30px; }
+        .phonetic-line { font-size: 18px; color: #a371f7; margin-bottom: 40px; font-family: 'Arial Unicode MS'; display: flex; align-items: center; justify-content: center; gap: 15px; }
+        
+        #main-input { width: 100%; max-width: 500px; background: transparent; border: 2px solid var(--border); border-radius: 12px; padding: 18px; font-size: 28px; color: var(--text-main); text-align: center; outline: none; font-family: 'Consolas', monospace; }
+        #main-input.error-lock { border-color: var(--error); background: rgba(218, 54, 51, 0.08); }
+        
+        .dashboard { height: 100px; background: var(--bg-card); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
+        .stat-card { text-align: center; border-right: 1px solid var(--border); }
+        .stat-val { display: block; font-size: 24px; font-weight: 700; color: var(--text-main); }
+        .stat-lab { font-size: 10px; color: var(--text-sub); text-transform: uppercase; margin-top: 4px; }
+        
+        .btn-start { background: var(--primary); color: #fff; border: none; padding: 10px 24px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+        .btn-wrong-start { background: var(--error); color: #fff; border: none; padding: 12px 30px; border-radius: 6px; cursor: pointer; font-weight: bold; margin-bottom: 20px; }
+        .btn-skip { background: transparent; color: var(--text-sub); border: 1px solid var(--border); padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-top: 15px; font-size: 14px; }
+        
+        .wrong-list-item { background: var(--bg-card); border: 1px solid var(--border); padding: 15px; border-radius: 8px; margin-bottom: 10px; width: 100%; max-width: 600px; display: flex; justify-content: space-between; align-items: center; }
+        .blank-item { border-bottom: 3px solid var(--primary); min-width: 30px; display: inline-block; color: transparent; }
+        .blank-item.active { border-bottom-color: #fff; background: rgba(88, 166, 255, 0.1); }
+        .blank-item.filled { color: var(--success); border-bottom-color: transparent; }
+        .revealed { color: var(--error) !important; border-bottom: none !important; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body class="dark-mode">
+
+<div class="sidebar">
+    <div class="nav-list">
+        <div class="nav-item active" id="nav-home" onclick="nav('practice')"><span>🏠 练习主页</span></div>
+        <div class="nav-item" id="nav-wrong" onclick="nav('wrong-view')"><span>❌ 错题集锦</span></div>
+        <div class="nav-item" onclick="nav('manage')"><span>📚 词库管理</span></div>
+        <div class="nav-item" onclick="toggleTheme()"><span>🌙 夜间模式</span></div>
+    </div>
+    <div class="sidebar-footer">作者：汤剑辉<br>版本：20260308.v1</div>
+</div>
+
+<div class="main-content">
+    <div class="top-bar">
+        <div style="font-size: 13px; color:var(--text-sub);">
+            筛选日期: <input type="date" id="start-date" style="background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border);"> 
+            - <input type="date" id="end-date" style="background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border);">
+            &nbsp;模式: 
+            <select id="mode-select" style="background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border);">
+                <option value="copy">对照模式 </option>
+                <option value="fill">汉译英 </option>
+            </select>
+            &nbsp;<button class="btn-start" onclick="initPractice(false)">开始练习</button>
+        </div>
+    </div>
+
+    <div id="view-practice" class="view-container">
+        <div id="exercise-box" class="hidden">
+            <div id="ui-index" style="color:var(--primary); font-family:monospace; margin-bottom:10px; font-weight:bold;">0 / 0</div>
+            <div class="target-text" id="ui-target">---</div>
+            <div class="sub-text" id="ui-sub">---</div>
+            <div class="phonetic-line">
+                <span id="ui-phonetic">/ /</span>
+                <button style="background:none; border:1px solid var(--border); color:var(--text-sub); cursor:pointer; border-radius:4px; padding:4px 12px;" onclick="manualSpeak()">🔊 朗读发音</button>
+            </div>
+            <input type="text" id="main-input" spellcheck="false" autocomplete="off" placeholder="开始输入...">
+            <br>
+            <button id="btn-skip-item" class="btn-skip" onclick="skipItem()">跳过此条 (存入错题库)</button>
+        </div>
+        <div id="empty-hint">请先在【词库管理】导入 XLSX 或点击【开始练习】</div>
+    </div>
+
+    <div id="view-wrong-list" class="view-container hidden" style="justify-content: flex-start; padding-top: 40px;">
+        <h2 style="margin-bottom: 20px;">我的错题库</h2>
+        <button class="btn-wrong-start" onclick="initPractice(true)">开始错题专项练习</button>
+        <div id="wrong-items-container" style="width: 100%; display: flex; flex-direction: column; align-items: center;"></div>
+    </div>
+
+    <div id="view-manage" class="view-container hidden" style="justify-content: flex-start; padding-top: 40px;">
+        <div style="background:var(--bg-card); padding:30px; border-radius:12px; border:1px solid var(--border); width:100%; max-width:600px; text-align:left;">
+            <h3>数据增量导入</h3>
+            <input type="file" id="xlsx-upload" accept=".xlsx" style="margin-bottom:20px;">
+            <hr style="border-color:var(--border); margin:20px 0;">
+            <div style="display:flex; gap:10px;">
+                <button onclick="exportJSON()" style="flex:1; padding:10px; cursor:pointer; background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border); border-radius:6px;">备份 JSON</button>
+                <button onclick="document.getElementById('import-json').click()" style="flex:1; padding:10px; cursor:pointer; background:var(--bg-dark); color:var(--text-main); border:1px solid var(--border); border-radius:6px;">导入备份</button>
+                <input type="file" id="import-json" class="hidden" accept=".json">
+                <button onclick="clearAll()" style="background:var(--error); color:#fff; border:none; padding:10px; cursor:pointer; border-radius:6px;">清空全部数据</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div class="stat-card"><span class="stat-val" id="stat-time">00:00</span><span class="stat-lab">练习时长</span></div>
+        <div class="stat-card"><span class="stat-val" id="stat-progress">0</span><span class="stat-lab">已完成</span></div>
+        <div class="stat-card"><span class="stat-val" id="stat-wpm">0</span><span class="stat-lab">WPM</span></div>
+        <div class="stat-card"><span class="stat-val" id="stat-wrong">0</span><span class="stat-lab">错误次数</span></div>
+        <div class="stat-card" style="border:none;"><span class="stat-val" id="stat-acc">0%</span><span class="stat-lab">正确率</span></div>
+    </div>
+</div>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('tj_pro_v11_db')) || [];
+    let currentSession = [], currentIndex = 0, targetItem = null, isWrongPractice = false;
+    let clozeIndices = [], activeClozeIdx = 0, isSkipping = false;
+    let startTime = null, timerInterval = null, totalChars = 0, wrongCount = 0;
+
+    window.onload = () => {
+        applyTheme(localStorage.getItem('tj_theme') || 'dark');
+        initDateRange();
+        refreshStats();
+    };
+
+    // --- 核心修正：默认日期从首次记录到今天 ---
+    function initDateRange() {
+        const todayStr = new Date().toISOString().split('T')[0];
+        document.getElementById('end-date').value = todayStr;
+        
+        if(db.length > 0) {
+            // 找到数据库中最老的一个时间戳
+            const earliestTS = Math.min(...db.map(i => i.time));
+            const startStr = new Date(earliestTS).toISOString().split('T')[0];
+            document.getElementById('start-date').value = startStr;
+        } else {
+            document.getElementById('start-date').value = '2026-01-01';
+        }
+    }
+
+    function toggleTheme() { applyTheme(document.body.className === 'light-mode' ? 'dark' : 'light'); }
+    function applyTheme(mode) {
+        document.body.className = mode + '-mode';
+        document.getElementById('theme-icon').innerText = mode === 'light' ? '☀️' : '🌙';
+        localStorage.setItem('tj_theme', mode);
+    }
+
+    function nav(view) {
+        document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+        document.querySelectorAll('.view-container').forEach(v => v.classList.add('hidden'));
+        if (view === 'wrong-view') {
+            document.getElementById('nav-wrong').classList.add('active');
+            document.getElementById('view-wrong-list').classList.remove('hidden');
+            renderWrongList();
+        } else if (view === 'manage') {
+            document.getElementById('view-manage').classList.remove('hidden');
+            document.querySelector('[onclick*="manage"]').classList.add('active');
+        } else {
+            document.getElementById('nav-home').classList.add('active');
+            document.getElementById('view-practice').classList.remove('hidden');
+            if(currentSession.length) document.getElementById('exercise-box').classList.remove('hidden');
+        }
+    }
+
+    function renderWrongList() {
+        const container = document.getElementById('wrong-items-container');
+        const wrongItems = db.filter(i => i.isWrong);
+        container.innerHTML = wrongItems.length === 0 ? "<p style='color:var(--text-sub)'>暂无错题</p>" : "";
+        wrongItems.forEach(item => {
+            const card = document.createElement('div');
+            card.className = "wrong-list-item";
+            card.innerHTML = `<div style="text-align:left"><div style="font-weight:bold; color:var(--primary)">${item.text}</div><div style="font-size:12px; color:var(--text-sub)">${item.trans}</div></div><div style="font-size:12px; color:var(--error)">错误: ${item.errors}</div>`;
+            container.appendChild(card);
+        });
+    }
+
+    function initPractice(fromWrong) {
+        isWrongPractice = fromWrong;
+        if (fromWrong) { currentSession = db.filter(i => i.isWrong); if (!currentSession.length) return alert("错题库为空"); }
+        else {
+            const start = new Date(document.getElementById('start-date').value).getTime();
+            const end = new Date(document.getElementById('end-date').value).getTime() + 86400000;
+            currentSession = db.filter(i => i.time >= start && i.time <= end);
+        }
+        if (!currentSession.length) return alert("当前范围无内容");
+        currentSession.sort(() => Math.random() - 0.5);
+        currentIndex = 0; nav('practice');
+        document.getElementById('empty-hint').classList.add('hidden');
+        document.getElementById('exercise-box').classList.remove('hidden');
+        if (!startTime) startTimer();
+        renderItem();
+    }
+
+    async function renderItem() {
+        if(currentIndex >= currentSession.length) { alert("练习结束"); currentIndex = 0; if(isWrongPractice) nav('wrong-view'); return; }
+        targetItem = currentSession[currentIndex];
+        isSkipping = false;
+        const mode = document.getElementById('mode-select').value;
+        document.getElementById('ui-index').innerText = `${currentIndex + 1} / ${currentSession.length}`;
+        document.getElementById('ui-sub').innerText = targetItem.trans;
+        
+        const phoneticUI = document.getElementById('ui-phonetic');
+        if (targetItem.phonetic && targetItem.phonetic !== "/ /") { phoneticUI.innerText = targetItem.phonetic; } 
+        else {
+            phoneticUI.innerText = "[音标同步中...]";
+            targetItem.phonetic = await fetchPhonetics(targetItem.text);
+            phoneticUI.innerText = targetItem.phonetic;
+            saveDB();
+        }
+
+        if(mode === 'fill' || isWrongPractice) setupCloze();
+        else { document.getElementById('ui-target').innerText = targetItem.text; document.getElementById('main-input').placeholder = "输入全句/全词..."; }
+        
+        const input = document.getElementById('main-input');
+        input.value = ""; input.className = ""; input.disabled = false; input.focus();
+        document.getElementById('btn-skip-item').disabled = false;
+    }
+
+    async function fetchPhonetics(text) {
+        try {
+            const words = text.includes(" ") ? text.replace(/[^a-zA-Z\s]/g, "").split(/\s+/).slice(0, 5) : [text];
+            const ipaResults = await Promise.all(words.map(async w => {
+                const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${w.toLowerCase()}`);
+                const data = await res.json();
+                return data?.[0]?.phonetic || data?.[0]?.phonetics?.find(p => p.text)?.text || `/${w}/`;
+            }));
+            return ipaResults.join(" ");
+        } catch { return "/ /"; }
+    }
+
+    function setupCloze() {
+        const text = targetItem.text; const isSentence = text.includes(" ");
+        let parts = isSentence ? text.split(/(\s+)/) : text.split("");
+        let validIndices = [];
+        parts.forEach((p, i) => { if (/[a-zA-Z0-9]/.test(p)) validIndices.push(i); });
+        
+        const numToHide = Math.ceil(validIndices.length * 0.4);
+        clozeIndices = [...validIndices].sort(() => 0.5 - Math.random()).slice(0, numToHide).sort((a,b)=>a-b);
+        activeClozeIdx = 0; updateClozeUI(parts);
+    }
+
+    function updateClozeUI(parts, revealAll = false) {
+        let html = "";
+        parts.forEach((p, i) => {
+            if (clozeIndices.includes(i)) {
+                const cIdx = clozeIndices.indexOf(i);
+                let cls = "blank-item";
+                if (revealAll) cls += " revealed";
+                else if (cIdx < activeClozeIdx) cls += " filled";
+                else if (cIdx === activeClozeIdx) cls += " active";
+                html += `<span class="${cls}">${p}</span>`;
+            } else { html += `<span>${p}</span>`; }
+        });
+        document.getElementById('ui-target').innerHTML = html;
+    }
+
+    function speak(text) {
+        if (!window.speechSynthesis) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-GB'; u.rate = 0.85;
+        window.currentUtterance = u; 
+        window.speechSynthesis.speak(u);
+    }
+
+    function manualSpeak() { if (targetItem && targetItem.text) speak(targetItem.text); }
+
+    document.getElementById('main-input').oninput = function() {
+        if(isSkipping) return;
+        const val = this.value.trim();
+        const mode = document.getElementById('mode-select').value;
+        const isCloze = (mode === 'fill' || isWrongPractice);
+        if (isCloze) {
+            const isSentence = targetItem.text.includes(" ");
+            const words = isSentence ? targetItem.text.split(/(\s+)/) : targetItem.text.split("");
+            const targetWord = words[clozeIndices[activeClozeIdx]].replace(/[.,?!]$/, "");
+            if (targetWord.toLowerCase().startsWith(val.toLowerCase())) {
+                this.classList.remove('error-lock');
+                if (val.toLowerCase() === targetWord.toLowerCase()) {
+                    activeClozeIdx++; this.value = "";
+                    if (activeClozeIdx >= clozeIndices.length) { this.disabled = true; handleSuccess(); }
+                    else { updateClozeUI(isSentence ? targetItem.text.split(/(\s+)/) : targetItem.text.split("")); }
+                }
+            } else { handleError(); }
+        } else {
+            if (targetItem.text.toLowerCase().startsWith(val.toLowerCase())) {
+                this.classList.remove('error-lock');
+                if (val.toLowerCase() === targetItem.text.toLowerCase()) { this.disabled = true; handleSuccess(); }
+            } else { handleError(); }
+        }
+    };
+
+    function skipItem() {
+        if(isSkipping) return;
+        isSkipping = true; targetItem.isWrong = true; targetItem.errors += 3; saveDB();
+        document.getElementById('ui-target').innerText = targetItem.text;
+        document.getElementById('ui-target').style.color = "var(--error)";
+        document.getElementById('main-input').disabled = true;
+        setTimeout(() => { document.getElementById('ui-target').style.color = "var(--text-main)"; currentIndex++; renderItem(); }, 2000);
+    }
+
+    function handleError() {
+        const input = document.getElementById('main-input');
+        input.classList.add('error-lock'); input.disabled = true;
+        wrongCount++; targetItem.errors++; 
+        if(!targetItem.isWrong && targetItem.errors >= 3) targetItem.isWrong = true;
+        saveDB();
+        setTimeout(() => { input.value = ""; input.classList.remove('error-lock'); input.disabled = false; input.focus(); }, 800);
+    }
+
+    function handleSuccess() {
+        totalChars += targetItem.text.length;
+        speak(targetItem.text);
+        if(isWrongPractice) {
+            targetItem.streak = (targetItem.streak || 0) + 1;
+            if(targetItem.streak >= 2) { targetItem.isWrong = false; targetItem.streak = 0; }
+        }
+        currentIndex++; saveDB(); 
+        document.getElementById('ui-target').innerText = targetItem.text;
+        setTimeout(renderItem, 1200);
+    }
+
+    function startTimer() {
+        startTime = Date.now();
+        timerInterval = setInterval(() => {
+            let elapsed = Math.floor((Date.now() - startTime) / 1000);
+            document.getElementById('stat-time').innerText = `${String(Math.floor(elapsed/60)).padStart(2,'0')}:${String(elapsed%60).padStart(2,'0')}`;
+            document.getElementById('stat-wpm').innerText = Math.floor((totalChars/5)/(elapsed/60)) || 0;
+            document.getElementById('stat-progress').innerText = currentIndex;
+            document.getElementById('stat-wrong').innerText = wrongCount;
+            document.getElementById('stat-acc').innerText = totalChars === 0 ? "100%" : (Math.max(0, 100-(wrongCount/totalChars)*100)).toFixed(1) + '%';
+        }, 1000);
+    }
+
+    function saveDB() { localStorage.setItem('tj_pro_v11_db', JSON.stringify(db)); refreshStats(); }
+    function refreshStats() { const c = db.filter(i => i.isWrong).length; document.getElementById('nav-wrong').querySelector('span:last-child').innerText = `❌ 错题集锦 (${c})`; }
+    function exportJSON() { const b = new Blob([JSON.stringify(db)], {type:"application/json"}); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `English_Backup.json`; a.click(); }
+    document.getElementById('xlsx-upload').onchange = async (e) => {
+        const data = await e.target.files[0].arrayBuffer();
+        const workbook = XLSX.read(data);
+        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header:1});
+        rows.forEach(row => {
+            if(row[0] && !db.find(i=>i.text===row[0])) db.push({text:row[0], trans:row[1]||"---", phonetic:row[2]||"/ /", time:Date.now(), errors:0, isWrong:false, streak:0});
+        });
+        saveDB(); 
+        initDateRange(); // 导入后刷新日期范围
+        alert("导入成功");
+    };
+    function clearAll() { if(confirm("确定清空全部吗？")) { localStorage.clear(); location.reload(); } }
+</script>
+</body>
+</html>
